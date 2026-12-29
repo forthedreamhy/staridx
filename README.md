@@ -6,35 +6,17 @@ StarIdx 是一款自托管的私人网址导航。一个 Rust 可执行文件包
 
 ![StarIdx 深色主题和网站卡片](docs/dashboard.webp)
 
-## 从 GitHub 容器仓库部署
+## 用 Docker Compose 快速部署
 
-[GitHub Actions](https://github.com/forthedreamhy/staridx/actions/workflows/docker.yml) 在推送到 `main` 时自动测试并发布镜像，也可在该分支手动运行。Docker 会自动选择 `linux/amd64` 或 `linux/arm64`。
+[docker-compose.yml](docker-compose.yml) 默认从 GHCR 拉取 `ghcr.io/forthedreamhy/staridx:latest`。Docker 会自动选择 `linux/amd64` 或 `linux/arm64`。只需 Docker Engine 和 Compose v2，无需克隆仓库、创建 `.env` 或在本地编译。
 
-只需下载 [docker-compose.yml](docker-compose.yml)，在同一目录创建 `.env` 并加入下列内容。已有文件请保留其他设置。
-
-```dotenv
-STARIDX_IMAGE=ghcr.io/forthedreamhy/staridx:latest
-```
-
-首次部署时执行以下命令。若镜像包为私有，请先用具有包读取权限的账号登录 `ghcr.io`。
+首次部署时，在一个空目录中执行以下命令。
 
 ```sh
+curl -fsSLO https://raw.githubusercontent.com/forthedreamhy/staridx/main/docker-compose.yml
 docker compose pull
 docker compose run --rm staridx set-password
-docker compose up -d --no-build --wait
-```
-
-更新时只需重新拉取并启动，保留原有数据卷和密码。如需锁定版本，将 `latest` 替换为 `sha-<完整提交 SHA>`。工作流使用 GitHub 自动签发的 `GITHUB_TOKEN`，只有发布任务申请 `packages: write`。发布前会检查两个平台的镜像清单。
-
-## 从源码构建 Docker 镜像
-
-准备好 Docker Engine 和 Compose v2，保持 `STARIDX_IMAGE` 未设置，在项目根目录执行以下命令。第一次构建需要下载 Rust 镜像和依赖。
-
-```sh
-docker compose build
-docker compose run --rm staridx set-password
 docker compose up -d --wait
-docker compose ps
 ```
 
 在交互提示中输入两次管理员密码，至少 15 个字符，最多 256 个 UTF-8 字节。推荐使用密码管理器生成独立的长密码。浏览器访问 `http://127.0.0.1:18181`，输入密码即可登录。
@@ -51,21 +33,34 @@ docker compose up -d --wait
 
 自动部署可用 `docker compose run --rm -T staridx set-password --stdin < /path/to/protected-file`。文件只放一行密码，限制读取权限并保存在项目和镜像外。不要在命令参数、Compose 文件或 Git 中填写密码。
 
+### 更新镜像与锁定版本
+
+[GitHub Actions](https://github.com/forthedreamhy/staridx/actions/workflows/docker.yml) 在每次推送到 `main` 后构建并测试两个架构的镜像，检查镜像清单后更新 `latest`。
+
+已有部署请先备份数据，在原目录使用新版 Compose 文件，保留原项目名和数据卷。如果曾将 `STARIDX_IMAGE` 设为本地镜像，移除该设置即可切回默认的 GHCR 镜像。升级时执行以下命令，无需重新设密。
+
+```sh
+docker compose pull
+docker compose up -d --wait
+```
+
+如需锁定版本，可在 Compose 文件旁的 `.env` 中设置 `STARIDX_IMAGE=ghcr.io/forthedreamhy/staridx:sha-<完整提交 SHA>`，将占位符替换为实际的 40 位提交 SHA。
+
 ### Linux amd64 离线安装
 
-如果已取得打包好的镜像，将它和 `docker-compose.yml` 放在同一目录。首次部署时可直接导入镜像，跳过源码构建。
+如果已有离线包，将镜像文件和 `docker-compose.yml` 放在同一目录。在该目录的 `.env` 中设置 `STARIDX_IMAGE=staridx:local`，让 Compose 使用离线包中的本地标签。
 
 ```sh
 docker load -i staridx-docker-linux-amd64.tar.gz
 docker compose run --rm staridx set-password
-docker compose up -d --no-build --wait
+docker compose up -d --pull never --wait
 ```
 
 ## 局域网和公网访问
 
 内外网切换决定**收藏卡片打开的地址**。要从其他设备访问导航页，请给 StarIdx 分配独立的 HTTPS 域名。用反向代理终止 TLS，保留原始 `Host`，只允许代理访问后端。不要直接把容器 HTTP 端口发布到公网。
 
-例如，在项目根目录的 `.env` 中填写浏览器实际访问的 HTTPS 来源，使用非标准端口时包含端口号，不包含路径。
+例如，在 `docker-compose.yml` 同目录的 `.env` 中填写浏览器实际访问的 HTTPS 来源，使用非标准端口时包含端口号，不包含路径。
 
 ```dotenv
 STARIDX_ORIGIN=https://nav.example.com
@@ -112,7 +107,7 @@ cargo build --release --locked
 - 单管理员，无默认密码，无网页注册或重置入口。使用带独立随机盐的 Argon2id 哈希，内存 64 MiB、迭代 3 次、并行度 1。一次只做一个密码校验。全局 60 秒内最多尝试 6 次，成功后清零。建议为容器预留至少 128 MiB 内存。
 - 登录后签发 256 位随机会话，Cookie 为 `HttpOnly`、`SameSite=Strict`。HTTPS 模式还使用 `Secure` 和 `__Host-` 前缀。会话只保存在内存，最多 8 个，30 分钟无 API 访问或累计 12 小时后过期。退出登录立即撤销本次会话。
 - 私人配置的读写均由服务端鉴权。修改请求还要匹配 `Host`、`Origin` 和自定义请求头。浏览器启用严格的内容安全策略。静态资源和健康检查始终公开，**不要把私人网址写进 `web/defaults.json`**。
-- 数据目录包含 `admin.phc`（密码哈希）和 `sites.json`（网址与图标）。网址以明文存放，使用受限权限和加密备份。备份或恢复时先停止服务，整体复制数据目录或命名卷，保持所有者和权限。不要执行 `docker compose down -v`，它会删除命名卷。升级时先备份，再运行 `docker compose up -d --build --wait`。
+- 数据目录包含 `admin.phc`（密码哈希）和 `sites.json`（网址与图标）。网址以明文存放，使用受限权限和加密备份。备份或恢复时先停止服务，整体复制数据目录或命名卷，保持所有者和权限。不要执行 `docker compose down -v`，它会删除命名卷。
 - 一个数据目录只运行一个实例。写入使用临时文件和原子替换。已有配置却缺少密码哈希时，服务会拒绝启动，需在本机重设密码。
 
 ## 开发与验证

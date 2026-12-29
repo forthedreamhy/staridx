@@ -1,7 +1,6 @@
 services:
   staridx:
-    build: .
-    image: "${STARIDX_IMAGE:-staridx:local}"
+    image: "${STARIDX_IMAGE:-ghcr.io/forthedreamhy/staridx:latest}"
     ports:
       - "127.0.0.1:18181:18181"
     environment:
