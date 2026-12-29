@@ -1,7 +1,7 @@
 services:
   staridx:
     build: .
-    image: staridx:local
+    image: "${STARIDX_IMAGE:-staridx:local}"
     ports:
       - "127.0.0.1:18181:18181"
     environment:

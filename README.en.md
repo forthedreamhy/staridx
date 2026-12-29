@@ -6,9 +6,29 @@ StarIdx is a self-hosted, single-admin bookmark dashboard for personal servers a
 
 ![StarIdx dashboard in dark mode](docs/dashboard.webp)
 
-## Deploy with Docker Compose
+## Deploy from GitHub Container Registry
 
-Run these commands at the repository root with Docker Engine and Compose v2. The first build downloads a Rust image and the locked dependencies.
+[GitHub Actions](https://github.com/forthedreamhy/staridx/actions/workflows/docker.yml) tests and publishes on pushes to `main` and supports manual runs on that branch. Docker selects `linux/amd64` or `linux/arm64` automatically.
+
+Download [docker-compose.yml](docker-compose.yml) and add the following line to a `.env` file beside it. Preserve any other settings.
+
+```dotenv
+STARIDX_IMAGE=ghcr.io/forthedreamhy/staridx:latest
+```
+
+For the first deployment, run the following commands. If the package is private, sign in to `ghcr.io` with an account that can read the package first.
+
+```sh
+docker compose pull
+docker compose run --rm staridx set-password
+docker compose up -d --no-build --wait
+```
+
+For updates, repeat the pull and up commands to retain the existing volume and password. To pin a release, replace `latest` with `sha-<full commit SHA>`. Only the publishing job requests `packages: write` on GitHub's built-in `GITHUB_TOKEN`. Both platforms must be present in the image index before promotion to `latest`.
+
+## Build a Docker image from source
+
+Run these commands at the repository root with Docker Engine and Compose v2 and leave `STARIDX_IMAGE` unset. The first build downloads a Rust image and the locked dependencies.
 
 ```sh
 docker compose build

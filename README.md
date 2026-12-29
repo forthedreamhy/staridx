@@ -6,9 +6,29 @@ StarIdx 是一款自托管的私人网址导航。一个 Rust 可执行文件包
 
 ![StarIdx 深色主题和网站卡片](docs/dashboard.webp)
 
-## 用 Docker Compose 部署
+## 从 GitHub 容器仓库部署
 
-准备好 Docker Engine 和 Compose v2，在项目根目录执行以下命令。第一次构建需要下载 Rust 镜像和依赖。
+[GitHub Actions](https://github.com/forthedreamhy/staridx/actions/workflows/docker.yml) 在推送到 `main` 时自动测试并发布镜像，也可在该分支手动运行。Docker 会自动选择 `linux/amd64` 或 `linux/arm64`。
+
+只需下载 [docker-compose.yml](docker-compose.yml)，在同一目录创建 `.env` 并加入下列内容。已有文件请保留其他设置。
+
+```dotenv
+STARIDX_IMAGE=ghcr.io/forthedreamhy/staridx:latest
+```
+
+首次部署时执行以下命令。若镜像包为私有，请先用具有包读取权限的账号登录 `ghcr.io`。
+
+```sh
+docker compose pull
+docker compose run --rm staridx set-password
+docker compose up -d --no-build --wait
+```
+
+更新时只需重新拉取并启动，保留原有数据卷和密码。如需锁定版本，将 `latest` 替换为 `sha-<完整提交 SHA>`。工作流使用 GitHub 自动签发的 `GITHUB_TOKEN`，只有发布任务申请 `packages: write`。发布前会检查两个平台的镜像清单。
+
+## 从源码构建 Docker 镜像
+
+准备好 Docker Engine 和 Compose v2，保持 `STARIDX_IMAGE` 未设置，在项目根目录执行以下命令。第一次构建需要下载 Rust 镜像和依赖。
 
 ```sh
 docker compose build
