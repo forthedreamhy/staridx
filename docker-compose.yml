@@ -1,0 +1,18 @@
+services:
+  staridx:
+    build: .
+    image: staridx:local
+    ports:
+      - "127.0.0.1:18181:18181"
+    environment:
+      # Set this to your exact public HTTPS origin when using a reverse proxy.
+      STARIDX_ORIGIN: "${STARIDX_ORIGIN:-}"
+    volumes:
+      - staridx-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+volumes:
+  staridx-data:

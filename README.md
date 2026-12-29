@@ -1,0 +1,112 @@
+# StarIdx
+
+简体中文 ・ [English](README.en.md)
+
+StarIdx 是一款自托管的私人网址导航。一个 Rust 可执行文件包含网页、图标和服务端，无需数据库、Node.js 或外部 CDN。适合个人主页、家庭服务器和 NAS。界面为简体中文。
+
+![StarIdx 深色主题和网站卡片](docs/dashboard.webp)
+
+## 用 Docker Compose 部署
+
+准备好 Docker Engine 和 Compose v2，在项目根目录执行以下命令。第一次构建需要下载 Rust 镜像和依赖。
+
+```sh
+docker compose build
+docker compose run --rm staridx set-password
+docker compose up -d --wait
+docker compose ps
+```
+
+在交互提示中输入两次管理员密码，至少 15 个字符，最多 256 个 UTF-8 字节。推荐使用密码管理器生成独立的长密码。浏览器访问 `http://127.0.0.1:18181`，输入密码即可登录。
+
+- [docker-compose.yml](docker-compose.yml) 默认只发布主机回环端口 **18181**，使用命名卷 `staridx-data`、只读根文件系统、非 root 用户和内置健康检查。
+- 如果只想体验，可以在空数据卷上跳过设密步骤。体验模式使用公开示例，修改仅暂存于当前标签页，无法读写私人配置，也不会自动导入私人模式。请勿在体验模式填写敏感信息。
+- 已经启动服务时，先停止服务再设置或重置密码。下列操作保留网址，重启会清除全部登录会话。
+
+```sh
+docker compose stop staridx
+docker compose run --rm staridx set-password
+docker compose up -d --wait
+```
+
+自动部署可用 `docker compose run --rm -T staridx set-password --stdin < /path/to/protected-file`。文件只放一行密码，限制读取权限并保存在项目和镜像外。不要在命令参数、Compose 文件或 Git 中填写密码。
+
+### Linux amd64 离线安装
+
+如果已取得打包好的镜像，将它和 `docker-compose.yml` 放在同一目录。首次部署时可直接导入镜像，跳过源码构建。
+
+```sh
+docker load -i staridx-docker-linux-amd64.tar.gz
+docker compose run --rm staridx set-password
+docker compose up -d --no-build --wait
+```
+
+## 局域网和公网访问
+
+内外网切换决定**收藏卡片打开的地址**。要从其他设备访问导航页，请给 StarIdx 分配独立的 HTTPS 域名。用反向代理终止 TLS，保留原始 `Host`，只允许代理访问后端。不要直接把容器 HTTP 端口发布到公网。
+
+例如，在项目根目录的 `.env` 中填写浏览器实际访问的 HTTPS 来源，使用非标准端口时包含端口号，不包含路径。
+
+```dotenv
+STARIDX_ORIGIN=https://nav.example.com
+```
+
+若 Caddy 运行在同一台主机上，可使用以下 Caddyfile。将示例域名替换为解析到该主机且能签发受信任证书的域名。
+
+```caddyfile
+nav.example.com {
+    reverse_proxy 127.0.0.1:18181
+}
+```
+
+执行 `docker compose up -d --wait` 使设置生效。设定后，私人 API 仅接受配置的来源，浏览器只通过 HTTPS 发送会话 Cookie。使用专用域名，避免在同一来源部署其他应用。代理应禁用 `/api/` 缓存，保护请求头与请求体，并设置访问限流。只在内网使用时也建议使用 HTTPS 或通过 SSH 隧道连接回环地址。
+
+## 使用方法
+
+- 用**外网 / 内网**菜单选择地址。每个网站可分别设置两个 HTTP(S) 地址。内网模式优先使用内网地址，缺省时使用外网地址。仅填内网地址的卡片在外网模式不可打开。“自建”里的主机名和端口是示例，请换成自己的服务地址。
+- 按 `/` 聚焦**搜索框**，输入时即时筛选全部分类。左侧菜单可选 Google、必应、百度或站内搜索。只有提交外部搜索时才把关键词发给搜索引擎。
+- 点击**添加网站**，或用卡片右上角的铅笔编辑、排序、移动和删除。可选图标库、文字、表情或本地图片。PNG、JPEG、WebP 上限 2 MiB，浏览器会将图片重绘为 96 × 96 PNG 后保存。服务端不会抓取网址或图标。
+- 在**设置**中管理分类及打开方式，太阳或月亮按钮切换主题。主题、网络、搜索引擎和打开方式是当前浏览器偏好。私人模式的网站和分类保存在服务器。
+- 最多 24 个分类、500 个网站，整个配置最多 2 MiB。多设备同时编辑时，服务器会拒绝覆盖更新的版本，请刷新后重新编辑。
+
+## 直接运行
+
+推荐 Rust 1.101 和 Cargo，使用锁定依赖。切换工作目录时请使用同一个绝对数据路径。
+
+```sh
+cargo build --release --locked
+./target/release/staridx set-password
+./target/release/staridx
+```
+
+| 环境变量 | 独立运行默认值 | 用途 |
+| --- | --- | --- |
+| `STARIDX_LISTEN` | `127.0.0.1:18181` | 监听的 IP 和端口。容器内为 `0.0.0.0:18181` |
+| `STARIDX_DATA` | `./data` | 可写数据目录。容器内为 `/data` |
+| `STARIDX_ORIGIN` | 空 | 私人模式默认仅允许回环主机名和监听端口。配置时需要精确的 HTTPS 来源 |
+
+在相同环境下运行 `./target/release/staridx healthcheck` 检查服务，或请求 `GET /healthz`，预期返回 HTTP 200 和 `ok`。
+
+## 鉴权、数据与备份
+
+- 单管理员，无默认密码，无网页注册或重置入口。使用带独立随机盐的 Argon2id 哈希，内存 64 MiB、迭代 3 次、并行度 1。一次只做一个密码校验。全局 60 秒内最多尝试 6 次，成功后清零。建议为容器预留至少 128 MiB 内存。
+- 登录后签发 256 位随机会话，Cookie 为 `HttpOnly`、`SameSite=Strict`。HTTPS 模式还使用 `Secure` 和 `__Host-` 前缀。会话只保存在内存，最多 8 个，30 分钟无 API 访问或累计 12 小时后过期。退出登录立即撤销本次会话。
+- 私人配置的读写均由服务端鉴权。修改请求还要匹配 `Host`、`Origin` 和自定义请求头。浏览器启用严格的内容安全策略。静态资源和健康检查始终公开，**不要把私人网址写进 `web/defaults.json`**。
+- 数据目录包含 `admin.phc`（密码哈希）和 `sites.json`（网址与图标）。网址以明文存放，使用受限权限和加密备份。备份或恢复时先停止服务，整体复制数据目录或命名卷，保持所有者和权限。不要执行 `docker compose down -v`，它会删除命名卷。升级时先备份，再运行 `docker compose up -d --build --wait`。
+- 一个数据目录只运行一个实例。写入使用临时文件和原子替换。已有配置却缺少密码哈希时，服务会拒绝启动，需在本机重设密码。
+
+## 开发与验证
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --release --locked
+python3 tests/smoke.py
+# 可选，需要 Python Playwright 和 Chromium
+python3 tests/smoke.py --browser
+```
+
+集成测试在临时数据目录中运行，验证体验模式隔离、登录、来源检查、配置写入、版本冲突、重启和注销。浏览器测试还覆盖主题、搜索、内外网切换、分类和图标编辑。网页资源在编译时嵌入，改动 `web/` 后请重新构建。
+
+界面图标采用 [Lucide](https://lucide.dev/)，许可见 [图标文件](web/icons.svg)。品牌图标来自 Iconify 收录的 Simple Icons 和 SVG Logos，各商标归其所有者所有。

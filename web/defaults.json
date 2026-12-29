@@ -1,0 +1,45 @@
+{
+  "revision": 0,
+  "groups": [
+    {"name":"常用","icon":"star","sites":[
+      {"name":"GitHub","description":"代码托管平台","url":"https://github.com/","lan":"","icon":"github"},
+      {"name":"Google","description":"搜索引擎","url":"https://www.google.com/","lan":"","icon":"google"},
+      {"name":"ChatGPT","description":"AI 智能助手","url":"https://chatgpt.com/","lan":"","icon":"chatgpt"},
+      {"name":"哔哩哔哩","description":"视频弹幕社区","url":"https://www.bilibili.com/","lan":"","icon":"bilibili"},
+      {"name":"YouTube","description":"视频分享平台","url":"https://www.youtube.com/","lan":"","icon":"youtube"},
+      {"name":"Gmail","description":"谷歌邮箱","url":"https://mail.google.com/","lan":"","icon":"gmail"},
+      {"name":"Notion","description":"笔记与协作","url":"https://www.notion.so/","lan":"","icon":"notion"},
+      {"name":"Figma","description":"在线协作设计","url":"https://www.figma.com/","lan":"","icon":"figma"},
+      {"name":"DeepSeek","description":"深度求索","url":"https://chat.deepseek.com/","lan":"","icon":"deepseek"},
+      {"name":"知乎","description":"知识问答社区","url":"https://www.zhihu.com/","lan":"","icon":"zhihu"}
+    ]},
+    {"name":"工具","icon":"wrench","sites":[
+      {"name":"Google 翻译","description":"多语言翻译","url":"https://translate.google.com/","lan":"","icon":"translate"},
+      {"name":"Excalidraw","description":"手绘风格白板","url":"https://excalidraw.com/","lan":"","icon":"excalidraw"},
+      {"name":"Canva","description":"在线平面设计","url":"https://www.canva.com/","lan":"","icon":"canva"},
+      {"name":"Claude","description":"AI 写作助手","url":"https://claude.ai/","lan":"","icon":"claude"},
+      {"name":"iCloud","description":"云端文件与照片","url":"https://www.icloud.com/","lan":"","icon":"icloud"}
+    ]},
+    {"name":"开发","icon":"code-xml","sites":[
+      {"name":"Docker Hub","description":"容器镜像仓库","url":"https://hub.docker.com/","lan":"","icon":"docker"},
+      {"name":"crates.io","description":"Rust 包仓库","url":"https://crates.io/","lan":"","icon":"rust"},
+      {"name":"Vercel","description":"云端部署","url":"https://vercel.com/","lan":"","icon":"vercel"},
+      {"name":"MDN","description":"Web 开发文档","url":"https://developer.mozilla.org/zh-CN/","lan":"","icon":"mdn"},
+      {"name":"GitLab","description":"开发协作平台","url":"https://gitlab.com/","lan":"","icon":"gitlab"}
+    ]},
+    {"name":"娱乐","icon":"play","sites":[
+      {"name":"Spotify","description":"音乐与播客","url":"https://open.spotify.com/","lan":"","icon":"spotify"},
+      {"name":"Netflix","description":"电影与剧集","url":"https://www.netflix.com/","lan":"","icon":"netflix"},
+      {"name":"Twitch","description":"游戏直播","url":"https://www.twitch.tv/","lan":"","icon":"twitch"},
+      {"name":"Steam","description":"游戏商店","url":"https://store.steampowered.com/","lan":"","icon":"steam"},
+      {"name":"豆瓣","description":"读书与电影","url":"https://www.douban.com/","lan":"","icon":"douban"}
+    ]},
+    {"name":"自建","icon":"server","sites":[
+      {"name":"Home Assistant","description":"智能家居","url":"https://my.home-assistant.io/","lan":"http://homeassistant.local:8123/","icon":"homeassistant"},
+      {"name":"Jellyfin","description":"家庭影音库","url":"https://demo.jellyfin.org/","lan":"http://jellyfin.local:8096/","icon":"jellyfin"},
+      {"name":"Nextcloud","description":"私有云盘","url":"https://nextcloud.com/","lan":"https://nextcloud.local/","icon":"nextcloud"},
+      {"name":"Grafana","description":"监控与可视化","url":"https://play.grafana.org/","lan":"http://grafana.local:3000/","icon":"grafana"},
+      {"name":"路由器","description":"本地管理面板","url":"","lan":"http://192.168.1.1/","icon":"router"}
+    ]}
+  ]
+}

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="referrer" content="no-referrer">
+  <title>StarIdx · 网址导航</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="preload" href="/astro.webp" as="image">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div class="sky" aria-hidden="true">
+    <i class="trail"></i><i class="trail"></i>
+    <i class="glint"></i><i class="glint"></i><i class="glint"></i><i class="glint"></i><i class="glint"></i>
+  </div>
+  <div class="shell">
+    <header>
+      <a class="brand" href="/" aria-label="StarIdx 首页"><img src="/logo.svg" width="36" height="36" alt="">StarIdx</a>
+      <div class="actions">
+        <div class="dropdown" id="network" hidden>
+          <button class="glass net-btn" aria-expanded="false" aria-controls="net-menu" title="切换内外网">
+            <svg class="ico"><use href="/icons.svg#globe"/></svg><span>外网</span>
+            <svg class="ico small"><use href="/icons.svg#chevron-down"/></svg>
+          </button>
+          <div class="menu" id="net-menu" hidden></div>
+        </div>
+        <button class="glass circle" id="theme" title="切换浅色主题" aria-label="切换浅色主题"></button>
+        <button class="glass circle" id="settings" title="导航设置" aria-label="导航设置" hidden>
+          <svg class="ico"><use href="/icons.svg#settings"/></svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <div class="mascot"><img src="/astro.webp" alt="" width="200" height="200" fetchpriority="high"></div>
+      <noscript>请启用 JavaScript 使用 StarIdx。</noscript>
+      <section id="login" hidden>
+        <form id="login-form" class="panel">
+          <h1>登录 StarIdx</h1>
+          <p class="muted">输入管理员密码，访问你的私人导航。</p>
+          <input name="username" autocomplete="username" value="admin" hidden>
+          <label for="password">管理员密码</label>
+          <div class="pass-field">
+            <input autocomplete="current-password" type="password" placeholder="请输入密码" id="password" maxlength="256" required>
+            <button id="reveal" type="button" aria-label="显示密码"></button>
+          </div>
+          <p class="error" role="alert"></p>
+          <button class="primary wide" type="submit">登录<svg class="ico"><use href="/icons.svg#arrow-right"/></svg></button>
+        </form>
+      </section>
+      <div id="dashboard" hidden>
+        <form id="search" class="glass" role="search">
+          <div class="dropdown">
+            <button type="button" id="engine" title="选择搜索引擎" aria-label="选择搜索引擎" aria-expanded="false" aria-controls="engine-menu"></button>
+            <div class="menu" id="engine-menu" hidden></div>
+          </div>
+          <input id="query" type="search" placeholder="搜索网站或输入关键词" aria-label="搜索网站或输入关键词" autocomplete="off" spellcheck="false" maxlength="256">
+          <kbd>/</kbd>
+          <button id="clear" type="button" aria-label="清空搜索" hidden><svg class="ico"><use href="/icons.svg#x"/></svg></button>
+          <button type="submit" id="submit-search" aria-label="搜索"><svg class="ico"><use href="/icons.svg#search"/></svg></button>
+        </form>
+        <div class="tab-wrap"><nav id="categories" class="glass" aria-label="网站分类"></nav></div>
+        <section aria-labelledby="title">
+          <div class="section-head">
+            <h1 id="title"></h1>
+            <button id="add" class="glass"><svg class="ico"><use href="/icons.svg#plus"/></svg>添加网站</button>
+          </div>
+          <div id="cards"></div>
+          <div id="empty" hidden></div>
+        </section>
+      </div>
+      <div class="panel" id="fault" hidden><p role="alert"></p><button class="primary" id="retry">重新加载</button></div>
+    </main>
+    <footer><span>© <span id="year"></span> StarIdx</span><button id="account" hidden></button></footer>
+  </div>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <h2 id="dialog-title"></h2>
+      <button type="button" id="close" aria-label="关闭"><svg class="ico"><use href="/icons.svg#x"/></svg></button>
+    </div>
+    <div id="content"></div>
+    <p id="dialog-error" class="error" role="alert"></p>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+  <template id="site-form">
+    <form class="editor">
+      <div class="row">
+        <label>网站名称<input name="siteName" placeholder="例如 GitHub" required maxlength="50" autofocus></label>
+        <label>所属分类<select name="group"></select></label>
+      </div>
+      <label>网站描述<input name="description" placeholder="简单介绍一下这个网站（选填）" maxlength="100"></label>
+      <label>外网网址<input name="url" inputmode="url" spellcheck="false" placeholder="https://example.com" maxlength="2048"></label>
+      <label>内网网址<input name="lan" inputmode="url" spellcheck="false" placeholder="http://192.168.1.10:8080" maxlength="2048"></label>
+      <small>至少填写一个网址。未填内网网址时，内网模式使用外网网址。</small>
+      <div class="icon-field">
+        <div class="form-label">网站图标</div>
+        <div class="icon-controls">
+          <span class="sample"></span>
+          <button type="button" class="secondary pick">图标库</button>
+          <button type="button" class="secondary upload">上传图片</button>
+          <input type="file" accept="image/jpeg,image/png,image/webp" hidden>
+          <input name="textIcon" aria-label="文字或表情图标" maxlength="8" placeholder="文字或表情">
+        </div>
+        <div class="chooser" hidden></div>
+      </div>
+      <div class="editor-foot"></div>
+    </form>
+  </template>
+</body>
+</html>
