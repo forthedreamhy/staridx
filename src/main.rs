@@ -11,6 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use flate2::{Compression, write::GzEncoder};
 use model::Index;
 use serde::Deserialize;
 use std::{
@@ -27,23 +28,57 @@ use zeroize::Zeroizing;
 type App = Arc<Server>;
 type Code = StatusCode;
 
+struct Snapshot {
+    revision: u64,
+    raw: Bytes,
+    gzip: Bytes,
+}
+
+impl Snapshot {
+    fn new(revision: u64, raw: Vec<u8>) -> io::Result<Self> {
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&raw)?;
+        let gzip = encoder.finish()?;
+        Ok(Self {
+            revision,
+            raw: Bytes::from(raw),
+            gzip: Bytes::from(gzip),
+        })
+    }
+
+    fn empty() -> Self {
+        Self {
+            revision: 0,
+            raw: Bytes::new(),
+            gzip: Bytes::new(),
+        }
+    }
+}
+
 struct Server {
     hash: Option<String>,
     auth: Mutex<auth::Auth>,
     verifier: Arc<Semaphore>,
     sites: PathBuf,
     writer: Mutex<()>,
-    // No disk reads, serialization, or deserialization on the GET path.
-    snapshot: Mutex<(u64, Bytes)>,
+    // No disk reads, serialization, deserialization, or compression on the GET path.
+    snapshot: Mutex<Snapshot>,
     origins: Vec<String>,
     secure: bool,
+    lang: Option<&'static str>,
 }
 
 impl Server {
     fn allowed_origin(&self, headers: &HeaderMap, write: bool) -> bool {
-        let Some(host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) else {
+        let Some(raw_host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) else {
             return false;
         };
+        let mut host = raw_host.to_ascii_lowercase();
+        if self.secure
+            && let Some(stripped) = host.strip_suffix(":443")
+        {
+            host = stripped.to_owned();
+        }
         let Some(origin) = self.origins.iter().find(|origin| {
             origin
                 .split_once("://")
@@ -51,12 +86,24 @@ impl Server {
         }) else {
             return false;
         };
-        if let Some(source) = headers.get(header::ORIGIN) {
-            if source != origin.as_str() {
+        let mut origin_headers = headers.get_all(header::ORIGIN).iter();
+        match (origin_headers.next(), origin_headers.next()) {
+            (Some(_), Some(_)) => return false,
+            (Some(source), None) => {
+                if source != origin.as_str() {
+                    return false;
+                }
+            }
+            (None, _) if write => return false,
+            (None, _) => {}
+        }
+        for site in headers.get_all("sec-fetch-site") {
+            let Ok(value) = site.to_str() else {
+                return false;
+            };
+            if value != "same-origin" && (write || value != "none") {
                 return false;
             }
-        } else if write {
-            return false;
         }
         !write || headers.get("x-staridx").is_some_and(|h| h == "1")
     }
@@ -92,7 +139,7 @@ async fn api_guard(State(app): State<App>, request: Request, next: Next) -> Resp
     response
 }
 
-async fn security(request: Request, next: Next) -> Response {
+async fn security(State(app): State<App>, request: Request, next: Next) -> Response {
     let private = request.uri().path().starts_with("/api/");
     let Ok(mut response) = tokio::time::timeout(Duration::from_secs(15), next.run(request)).await
     else {
@@ -101,6 +148,12 @@ async fn security(request: Request, next: Next) -> Response {
     let headers = response.headers_mut();
     if private {
         headers.insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    }
+    if app.secure {
+        headers.insert(
+            header::STRICT_TRANSPORT_SECURITY,
+            "max-age=31536000".parse().unwrap(),
+        );
     }
     for (key, value) in [
         (
@@ -121,14 +174,21 @@ async fn security(request: Request, next: Next) -> Response {
     response
 }
 
-async fn session(State(app): State<App>, headers: HeaderMap) -> &'static str {
-    if app.hash.is_none() {
+async fn session(State(app): State<App>, headers: HeaderMap) -> Response {
+    let body = if app.hash.is_none() {
         "demo"
     } else if app.session(&headers).is_some() {
         "private"
     } else {
         "locked"
+    };
+    let mut response = body.into_response();
+    if let Some(lang) = app.lang {
+        response
+            .headers_mut()
+            .insert("x-default-lang", lang.parse().unwrap());
     }
+    response
 }
 
 #[derive(Deserialize)]
@@ -189,11 +249,30 @@ async fn logout(State(app): State<App>, headers: HeaderMap) -> impl IntoResponse
     )
 }
 
-async fn read_sites(State(app): State<App>) -> impl IntoResponse {
+async fn read_sites(State(app): State<App>, headers: HeaderMap) -> Response {
+    let (raw, gzip) = {
+        let snap = app.snapshot.lock().unwrap();
+        (snap.raw.clone(), snap.gzip.clone())
+    };
+    if assets::accepts_gzip(&headers) && !gzip.is_empty() && gzip.len() < raw.len() {
+        return (
+            [
+                (header::CONTENT_TYPE, "application/json"),
+                (header::CONTENT_ENCODING, "gzip"),
+                (header::VARY, "Accept-Encoding"),
+            ],
+            gzip,
+        )
+            .into_response();
+    }
     (
-        [(header::CONTENT_TYPE, "application/json")],
-        app.snapshot.lock().unwrap().1.clone(),
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (header::VARY, "Accept-Encoding"),
+        ],
+        raw,
     )
+        .into_response()
 }
 
 async fn save_sites(
@@ -201,6 +280,7 @@ async fn save_sites(
     headers: HeaderMap,
     Json(mut data): Json<Index>,
 ) -> Result<Json<u64>, Code> {
+    data.ensure_engines(app.lang);
     if !data.valid() {
         return Err(Code::UNPROCESSABLE_ENTITY);
     }
@@ -211,7 +291,7 @@ async fn save_sites(
         if app.session(&headers).is_none() {
             return Err(Code::UNAUTHORIZED);
         }
-        if app.snapshot.lock().unwrap().0 != data.revision {
+        if app.snapshot.lock().unwrap().revision != data.revision {
             return Err(Code::CONFLICT);
         }
         data.revision = data.revision.checked_add(1).ok_or(Code::CONFLICT)?;
@@ -223,7 +303,8 @@ async fn save_sites(
             eprintln!("Cannot write sites.json: {err}");
             Code::INTERNAL_SERVER_ERROR
         })?;
-        *app.snapshot.lock().unwrap() = (data.revision, Bytes::from(bytes));
+        let next = Snapshot::new(data.revision, bytes).map_err(|_| Code::INTERNAL_SERVER_ERROR)?;
+        *app.snapshot.lock().unwrap() = next;
         Ok(Json(data.revision))
     })
     .await
@@ -234,7 +315,10 @@ fn router(app: App) -> Router {
     let api = Router::new()
         .route("/api/session", get(session))
         .route("/api/login", post(login).layer(DefaultBodyLimit::max(1024)))
-        .route("/api/logout", post(logout))
+        .route(
+            "/api/logout",
+            post(logout).layer(DefaultBodyLimit::max(1024)),
+        )
         .route(
             "/api/sites",
             get(read_sites)
@@ -246,7 +330,7 @@ fn router(app: App) -> Router {
         .merge(api)
         .route("/healthz", get(|| async { "ok" }))
         .fallback(get(assets::serve))
-        .layer(middleware::from_fn(security))
+        .layer(middleware::from_fn_with_state(app.clone(), security))
         .with_state(app)
 }
 
@@ -271,22 +355,49 @@ fn healthcheck(mut addr: SocketAddr) -> io::Result<()> {
     }
 }
 
-fn public_origin() -> io::Result<Option<String>> {
-    let origin = env::var("STARIDX_ORIGIN").unwrap_or_default();
+fn parse_origin(raw: &str) -> io::Result<Option<String>> {
+    let origin = raw.trim().trim_end_matches('/');
     if origin.is_empty() {
         return Ok(None);
     }
-    let origin = origin.trim_end_matches('/');
-    let parsed = origin.parse::<Uri>().map_err(io::Error::other)?;
-    if !parsed
-        .authority()
-        .is_some_and(|a| !a.as_str().contains('@') && origin == format!("https://{a}"))
+    let lower = origin.to_ascii_lowercase();
+    let parsed = lower.parse::<Uri>().map_err(io::Error::other)?;
+    let Some(authority) = parsed.authority() else {
+        return Err(io::Error::other(
+            "STARIDX_ORIGIN must be an HTTPS origin, without path or credentials",
+        ));
+    };
+    if authority.host().is_empty()
+        || authority.as_str().contains('@')
+        || (authority.as_str() != authority.host() && parsed.port_u16().is_none())
+        || lower != format!("https://{authority}")
     {
         return Err(io::Error::other(
             "STARIDX_ORIGIN must be an HTTPS origin, without path or credentials",
         ));
     }
-    Ok(Some(origin.to_owned()))
+    let normalized = match parsed.port_u16() {
+        Some(443) | None => format!("https://{}", authority.host()),
+        Some(port) => format!("https://{}:{port}", authority.host()),
+    };
+    Ok(Some(normalized))
+}
+
+fn public_origin() -> io::Result<Option<String>> {
+    parse_origin(&env::var("STARIDX_ORIGIN").unwrap_or_default())
+}
+
+fn parse_lang(raw: &str) -> io::Result<Option<&'static str>> {
+    let lower = raw.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        Ok(None)
+    } else if lower == "zh" || lower.starts_with("zh-") || lower.starts_with("zh_") {
+        Ok(Some("zh"))
+    } else if lower == "en" || lower.starts_with("en-") || lower.starts_with("en_") {
+        Ok(Some("en"))
+    } else {
+        Err(io::Error::other("STARIDX_LANG must be zh or en"))
+    }
 }
 
 // PID 1 in the scratch image must handle SIGTERM itself during a Docker stop.
@@ -342,13 +453,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         [] | ["serve"] => {}
         _ => return Err("Usage: staridx [serve | set-password [--stdin] | healthcheck]".into()),
     }
+    let lang = parse_lang(&env::var("STARIDX_LANG").unwrap_or_default())?;
     let hash = if secret.try_exists()? {
         let hash = fs::read_to_string(secret)?;
         if !auth::valid_hash(&hash) {
             return Err("Invalid admin.phc. Run set-password.".into());
         }
         if !sites.try_exists()? {
-            model::atomic_write(&sites, model::DEFAULTS)?;
+            let defaults = if lang == Some("en") {
+                model::DEFAULTS_EN
+            } else {
+                model::DEFAULTS
+            };
+            model::atomic_write(&sites, defaults)?;
         }
         Some(hash)
     } else if sites.try_exists()? {
@@ -357,11 +474,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None
     };
     let snapshot = if hash.is_some() {
-        let index = Index::load(&sites)?;
-        (index.revision, Bytes::from(serde_json::to_vec(&index)?))
+        let index = Index::load(&sites, lang)?;
+        Snapshot::new(index.revision, serde_json::to_vec(&index)?)?
     } else {
         eprintln!("Local demo only. No private data is served. Run set-password for private mode.");
-        (0, Bytes::new())
+        Snapshot::empty()
     };
     let origin = public_origin()?;
     let secure = origin.is_some();
@@ -380,6 +497,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         snapshot: Mutex::new(snapshot),
         origins,
         secure,
+        lang,
     });
     let listener = tokio::net::TcpListener::bind(addr).await?;
     println!("StarIdx listening on {addr}");
@@ -387,4 +505,96 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_server(origins: Vec<&str>, secure: bool) -> Server {
+        Server {
+            hash: Some("hash".into()),
+            auth: Mutex::default(),
+            verifier: Arc::new(Semaphore::new(1)),
+            sites: PathBuf::from("sites.json"),
+            writer: Mutex::new(()),
+            snapshot: Mutex::new(Snapshot::empty()),
+            origins: origins.into_iter().map(str::to_owned).collect(),
+            secure,
+            lang: None,
+        }
+    }
+
+    #[test]
+    fn language_parsing() {
+        assert_eq!(parse_lang("").unwrap(), None);
+        assert_eq!(parse_lang("  ").unwrap(), None);
+        assert_eq!(parse_lang("zh").unwrap(), Some("zh"));
+        assert_eq!(parse_lang("zh-CN").unwrap(), Some("zh"));
+        assert_eq!(parse_lang("ZH_hans").unwrap(), Some("zh"));
+        assert_eq!(parse_lang("en").unwrap(), Some("en"));
+        assert_eq!(parse_lang("en-US").unwrap(), Some("en"));
+        assert_eq!(parse_lang("EN_GB").unwrap(), Some("en"));
+        assert!(parse_lang("fr").is_err());
+    }
+
+    #[test]
+    fn origin_parsing() {
+        assert_eq!(parse_origin("").unwrap(), None);
+        assert_eq!(
+            parse_origin("https://Nav.Example.com/").unwrap().as_deref(),
+            Some("https://nav.example.com")
+        );
+        assert_eq!(
+            parse_origin("https://nav.example.com:443")
+                .unwrap()
+                .as_deref(),
+            Some("https://nav.example.com")
+        );
+        assert_eq!(
+            parse_origin("https://nav.example.com:8443/")
+                .unwrap()
+                .as_deref(),
+            Some("https://nav.example.com:8443")
+        );
+        for bad in [
+            "http://nav.example.com",
+            "https://:443",
+            "https://user@nav.example.com",
+            "https://nav.example.com/path",
+            "https://nav.example.com?q=1",
+        ] {
+            assert!(parse_origin(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn origin_and_fetch_metadata_guards() {
+        let srv = test_server(vec!["https://nav.example.com"], true);
+        let mut h = HeaderMap::new();
+        h.insert(header::HOST, "NAV.EXAMPLE.COM:443".parse().unwrap());
+        h.insert(header::ORIGIN, "https://nav.example.com".parse().unwrap());
+        h.insert("x-staridx", "1".parse().unwrap());
+        h.insert("sec-fetch-site", "same-origin".parse().unwrap());
+        assert!(srv.allowed_origin(&h, true));
+        assert!(srv.allowed_origin(&h, false));
+
+        // Cross-site Fetch Metadata must be blocked for both reads and writes.
+        let mut cross = h.clone();
+        cross.insert("sec-fetch-site", "cross-site".parse().unwrap());
+        assert!(!srv.allowed_origin(&cross, false));
+        assert!(!srv.allowed_origin(&cross, true));
+
+        // Direct browser navigation (Sec-Fetch-Site: none) allowed for GET, rejected for writes.
+        let mut direct = h.clone();
+        direct.insert("sec-fetch-site", "none".parse().unwrap());
+        assert!(srv.allowed_origin(&direct, false));
+        assert!(!srv.allowed_origin(&direct, true));
+
+        // Duplicate Origin headers must be rejected.
+        let mut dup = h.clone();
+        dup.append(header::ORIGIN, "https://evil.example".parse().unwrap());
+        assert!(!srv.allowed_origin(&dup, false));
+        assert!(!srv.allowed_origin(&dup, true));
+    }
 }

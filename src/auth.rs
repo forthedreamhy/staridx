@@ -73,9 +73,20 @@ pub struct Auth {
 }
 
 struct Session {
-    id: String,
+    id: Zeroizing<String>,
     created: Instant,
     last_used: Instant,
+}
+
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
 }
 
 impl Auth {
@@ -98,7 +109,7 @@ impl Auth {
             self.sessions.pop_front();
         }
         self.sessions.push_back(Session {
-            id: id.clone(),
+            id: Zeroizing::new(id.clone()),
             created: now,
             last_used: now,
         });
@@ -106,14 +117,21 @@ impl Auth {
     }
 
     pub fn revoke(&mut self, id: &str) {
-        self.sessions.retain(|session| session.id != id);
+        self.sessions
+            .retain(|session| !ct_eq(session.id.as_bytes(), id.as_bytes()));
     }
 
     pub fn active(&mut self, id: &str, now: Instant) -> Option<u64> {
         self.sessions.retain(|s| {
             now.duration_since(s.created) < LIFE && now.duration_since(s.last_used) < IDLE
         });
-        let session = self.sessions.iter_mut().find(|s| s.id == id)?;
+        let mut matched = None;
+        for (idx, session) in self.sessions.iter().enumerate() {
+            if ct_eq(session.id.as_bytes(), id.as_bytes()) {
+                matched = Some(idx);
+            }
+        }
+        let session = self.sessions.get_mut(matched?)?;
         session.last_used = now;
         Some(
             IDLE.min(LIFE - now.duration_since(session.created))

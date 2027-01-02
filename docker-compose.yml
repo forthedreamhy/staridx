@@ -6,6 +6,8 @@ services:
     environment:
       # Set this to your exact public HTTPS origin when using a reverse proxy.
       STARIDX_ORIGIN: "${STARIDX_ORIGIN:-}"
+      # Optional default language for initial bookmarks and UI (zh or en).
+      STARIDX_LANG: "${STARIDX_LANG:-}"
     volumes:
       - staridx-data:/data
     read_only: true

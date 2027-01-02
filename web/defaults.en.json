@@ -1,0 +1,50 @@
+{
+  "revision": 0,
+  "engines": [
+    {"name":"Google","url":"https://www.google.com/search?q=","icon":"google"},
+    {"name":"Bing","url":"https://www.bing.com/search?q=","icon":"bing"},
+    {"name":"Baidu","url":"https://www.baidu.com/s?wd=","icon":"baidu"}
+  ],
+  "groups": [
+    {"name":"Favorites","icon":"star","sites":[
+      {"name":"GitHub","description":"Code hosting","url":"https://github.com/","lan":"","icon":"github"},
+      {"name":"Google","description":"Search engine","url":"https://www.google.com/","lan":"","icon":"google"},
+      {"name":"ChatGPT","description":"AI assistant","url":"https://chatgpt.com/","lan":"","icon":"chatgpt"},
+      {"name":"Bilibili","description":"Video community","url":"https://www.bilibili.com/","lan":"","icon":"bilibili"},
+      {"name":"YouTube","description":"Video streaming","url":"https://www.youtube.com/","lan":"","icon":"youtube"},
+      {"name":"Gmail","description":"Google Mail","url":"https://mail.google.com/","lan":"","icon":"gmail"},
+      {"name":"Notion","description":"Notes and docs","url":"https://www.notion.so/","lan":"","icon":"notion"},
+      {"name":"Figma","description":"Collaborative design","url":"https://www.figma.com/","lan":"","icon":"figma"},
+      {"name":"DeepSeek","description":"AI assistant","url":"https://chat.deepseek.com/","lan":"","icon":"deepseek"},
+      {"name":"Zhihu","description":"Q&A community","url":"https://www.zhihu.com/","lan":"","icon":"zhihu"}
+    ]},
+    {"name":"Tools","icon":"wrench","sites":[
+      {"name":"Google Translate","description":"Language translation","url":"https://translate.google.com/","lan":"","icon":"translate"},
+      {"name":"Excalidraw","description":"Virtual whiteboard","url":"https://excalidraw.com/","lan":"","icon":"excalidraw"},
+      {"name":"Canva","description":"Graphic design","url":"https://www.canva.com/","lan":"","icon":"canva"},
+      {"name":"Claude","description":"AI assistant","url":"https://claude.ai/","lan":"","icon":"claude"},
+      {"name":"iCloud","description":"Cloud files and photos","url":"https://www.icloud.com/","lan":"","icon":"icloud"}
+    ]},
+    {"name":"Development","icon":"code-xml","sites":[
+      {"name":"Docker Hub","description":"Container registry","url":"https://hub.docker.com/","lan":"","icon":"docker"},
+      {"name":"crates.io","description":"Rust crate registry","url":"https://crates.io/","lan":"","icon":"rust"},
+      {"name":"Vercel","description":"Cloud deployment","url":"https://vercel.com/","lan":"","icon":"vercel"},
+      {"name":"MDN","description":"Web documentation","url":"https://developer.mozilla.org/en-US/","lan":"","icon":"mdn"},
+      {"name":"GitLab","description":"DevOps platform","url":"https://gitlab.com/","lan":"","icon":"gitlab"}
+    ]},
+    {"name":"Entertainment","icon":"play","sites":[
+      {"name":"Spotify","description":"Music and podcasts","url":"https://open.spotify.com/","lan":"","icon":"spotify"},
+      {"name":"Netflix","description":"Movies and TV","url":"https://www.netflix.com/","lan":"","icon":"netflix"},
+      {"name":"Twitch","description":"Live streaming","url":"https://www.twitch.tv/","lan":"","icon":"twitch"},
+      {"name":"Steam","description":"Game store","url":"https://store.steampowered.com/","lan":"","icon":"steam"},
+      {"name":"Douban","description":"Books and movies","url":"https://www.douban.com/","lan":"","icon":"douban"}
+    ]},
+    {"name":"Self-Hosted","icon":"server","sites":[
+      {"name":"Home Assistant","description":"Smart home","url":"https://my.home-assistant.io/","lan":"http://homeassistant.local:8123/","icon":"homeassistant"},
+      {"name":"Jellyfin","description":"Home media server","url":"https://demo.jellyfin.org/","lan":"http://jellyfin.local:8096/","icon":"jellyfin"},
+      {"name":"Nextcloud","description":"Private cloud","url":"https://nextcloud.com/","lan":"https://nextcloud.local/","icon":"nextcloud"},
+      {"name":"Grafana","description":"Monitoring and metrics","url":"https://play.grafana.org/","lan":"http://grafana.local:3000/","icon":"grafana"},
+      {"name":"Router","description":"Local admin panel","url":"","lan":"http://192.168.1.1/","icon":"router"}
+    ]}
+  ]
+}

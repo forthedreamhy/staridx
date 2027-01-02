@@ -5,6 +5,7 @@ use std::{fs, io, io::Write, path::Path};
 use tempfile::NamedTempFile;
 
 pub const DEFAULTS: &[u8] = include_bytes!("../web/defaults.json");
+pub const DEFAULTS_EN: &[u8] = include_bytes!("../web/defaults.en.json");
 pub const MAX_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize)]
@@ -12,6 +13,16 @@ pub const MAX_BYTES: usize = 2 * 1024 * 1024;
 pub struct Index {
     pub revision: u64,
     groups: Vec<Group>,
+    #[serde(default)]
+    engines: Option<Vec<SearchEngine>>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearchEngine {
+    name: String,
+    url: String,
+    icon: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -30,6 +41,30 @@ struct Site {
     url: String,
     lan: String,
     icon: String,
+}
+
+fn default_engines(lang: Option<&str>) -> Vec<SearchEngine> {
+    let presets = if lang == Some("en") {
+        [
+            ("Google", "https://www.google.com/search?q=", "google"),
+            ("Bing", "https://www.bing.com/search?q=", "bing"),
+            ("Baidu", "https://www.baidu.com/s?wd=", "baidu"),
+        ]
+    } else {
+        [
+            ("谷歌", "https://www.google.com/search?q=", "google"),
+            ("必应", "https://www.bing.com/search?q=", "bing"),
+            ("百度", "https://www.baidu.com/s?wd=", "baidu"),
+        ]
+    };
+    presets
+        .into_iter()
+        .map(|(name, url, icon)| SearchEngine {
+            name: name.into(),
+            url: url.into(),
+            icon: icon.into(),
+        })
+        .collect()
 }
 
 fn label(value: &str, max: usize) -> bool {
@@ -53,6 +88,14 @@ fn link(s: &str) -> bool {
             && !authority.host().contains('%')
             && (authority.as_str() == authority.host() || uri.port_u16().is_some())
     })
+}
+
+fn search_link(s: &str) -> bool {
+    if s.len() > 2048 || s.contains(['\\', ' ']) || !s.is_ascii() {
+        return false;
+    }
+    let probe = s.replace("{q}", "test").replace("%s", "test");
+    !probe.contains(['{', '}']) && link(&probe)
 }
 
 fn icon(value: &str) -> bool {
@@ -83,11 +126,29 @@ fn icon(value: &str) -> bool {
 }
 
 impl Index {
+    pub fn ensure_engines(&mut self, lang: Option<&str>) {
+        if self.engines.is_none() {
+            self.engines = Some(default_engines(lang));
+        }
+    }
+
     pub fn valid(&self) -> bool {
-        (1..=24).contains(&self.groups.len())
+        let engines_valid = self.engines.as_deref().is_none_or(|engines| {
+            engines.len() <= 20
+                && engines.iter().enumerate().all(|(i, engine)| {
+                    label(&engine.name, 24)
+                        && !engines[..i]
+                            .iter()
+                            .any(|e| e.name.trim() == engine.name.trim())
+                        && search_link(&engine.url)
+                        && icon(&engine.icon)
+                })
+        });
+        engines_valid
+            && (1..=24).contains(&self.groups.len())
             && self.groups.iter().map(|g| g.sites.len()).sum::<usize>() <= 500
             && self.groups.iter().enumerate().all(|(i, group)| {
-                label(&group.name, 12)
+                label(&group.name, 24)
                     && !self.groups[..i]
                         .iter()
                         .any(|g| g.name.trim() == group.name.trim())
@@ -117,9 +178,10 @@ impl Index {
             })
     }
 
-    pub fn load(path: &Path) -> io::Result<Self> {
+    pub fn load(path: &Path, lang: Option<&str>) -> io::Result<Self> {
         let bytes = fs::read(path)?;
-        let index: Self = serde_json::from_slice(&bytes)?;
+        let mut index: Self = serde_json::from_slice(&bytes)?;
+        index.ensure_engines(lang);
         if !index.valid() || bytes.len() > MAX_BYTES {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -134,6 +196,12 @@ impl Index {
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = path.parent().unwrap();
     let mut tmp = NamedTempFile::new_in(parent)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tmp.as_file()
+            .set_permissions(fs::Permissions::from_mode(0o600))?;
+    }
     tmp.write_all(bytes)?;
     tmp.as_file().sync_all()?;
     tmp.persist(path)?;
@@ -147,8 +215,11 @@ mod tests {
     use super::*;
     #[test]
     fn bundled_index_is_valid() {
-        let index: Index = serde_json::from_slice(DEFAULTS).unwrap();
-        assert!(index.valid());
+        for preset in [DEFAULTS, DEFAULTS_EN] {
+            let index: Index = serde_json::from_slice(preset).unwrap();
+            assert!(index.valid());
+            assert_eq!(index.engines.as_deref().map(<[_]>::len), Some(3));
+        }
     }
     #[test]
     fn address_rules() {
@@ -171,10 +242,59 @@ mod tests {
         }
     }
     #[test]
+    fn search_engine_rules() {
+        for url in [
+            "https://www.google.com/search?q=",
+            "https://duckduckgo.com/?q={q}&ia=web",
+            "https://github.com/search?q=%s&type=code",
+        ] {
+            assert!(search_link(url), "{url}");
+        }
+        for bad in [
+            "",
+            "javascript:{q}",
+            "https://{q}@evil.org/",
+            "https://example.com/search?q={bad}",
+            "https://example.com/search?q=a b",
+        ] {
+            assert!(!search_link(bad), "{bad}");
+        }
+        // Empty engines list is valid (built-in local search always remains).
+        let mut index: Index = serde_json::from_slice(DEFAULTS).unwrap();
+        index.engines = Some(Vec::new());
+        assert!(index.valid());
+        // Legacy sites.json without engines initializes defaults.
+        let mut legacy: Index =
+            serde_json::from_str(r#"{"revision":0,"groups":[{"name":"Home","icon":"star","sites":[{"name":"A","description":"","url":"https://a.test/","lan":"","icon":""}]}]}"#)
+                .unwrap();
+        assert!(legacy.engines.is_none());
+        legacy.ensure_engines(Some("en"));
+        assert_eq!(legacy.engines.as_deref().unwrap().len(), 3);
+        assert!(legacy.valid());
+    }
+    #[test]
     fn custom_icons() {
         assert!(icon("text:🌠"));
         assert!(icon("github"));
         assert!(!icon("data:image/png;base64,dGVzdA=="));
         assert!(!icon("https://example.org/icon.svg"));
+    }
+    #[test]
+    fn group_name_limits() {
+        let mut index: Index = serde_json::from_slice(DEFAULTS_EN).unwrap();
+        index.groups[0].name = "a".repeat(24);
+        assert!(index.valid());
+        index.groups[0].name = "a".repeat(25);
+        assert!(!index.valid());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("secret.phc");
+        atomic_write(&target, b"test").unwrap();
+        let mode = fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
     }
 }

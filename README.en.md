@@ -2,7 +2,7 @@
 
 [简体中文](README.md) ・ English
 
-StarIdx is a self-hosted, single-admin bookmark dashboard for personal servers and home labs. A single Rust executable serves the UI and icons. It runs without a database, Node.js or an external CDN. The web interface is in Simplified Chinese.
+StarIdx is a self-hosted, single-admin bookmark dashboard for personal servers and home labs. A single Rust executable serves the UI and icons. It runs without a database, Node.js or an external CDN. The web interface supports Simplified Chinese and English.
 
 ![StarIdx dashboard in dark mode](docs/dashboard.webp)
 
@@ -78,11 +78,12 @@ Run `docker compose up -d --wait` to apply the setting. The private API then acc
 
 ## Using the dashboard
 
-- **Routing.** Select 外网 for external addresses or 内网 for LAN addresses. A bookmark can have one or both HTTP(S) URLs. LAN mode falls back to the external address when needed. A LAN-only bookmark is disabled in external mode. Replace the example addresses in 自建 with your own service URLs.
-- **Search.** Press `/` to focus the search field. Typing filters every category locally. The menu offers Google, Bing, Baidu and local search (站内搜索). Only submitting a web search sends a query to the selected provider.
-- **Editing.** Click 添加网站 to add a bookmark. The pencil on a card lets you edit, reorder, move or delete it. Choose a preset, text, emoji or local PNG, JPEG or WebP image up to 2 MiB. The browser converts uploads to 96 × 96 PNGs. The server never fetches icons or bookmark destinations.
-- **Preferences.** Use the gear to manage categories and link behavior, and the sun or moon to toggle the theme. The browser remembers the theme, network, search engine and tab preference. Private mode stores categories and bookmarks on the server.
-- The limits are 24 categories, 500 bookmarks and 2 MiB of configuration data. Concurrent edits use a revision check. Reload before editing again if another client saved a newer revision.
+- **Routing.** Select **WAN** (`外网`) for external addresses or **LAN** (`内网`) for LAN addresses. A bookmark can have one or both HTTP(S) URLs. LAN mode falls back to the external address when needed. A LAN-only bookmark is disabled in WAN mode. Replace the example addresses in **Self-Hosted** (`自建`) with your own service URLs.
+- **Search.** Press `/` to focus the search field. Typing filters every category locally; press `↓` to jump to the first match or `Esc` to clear. The selector starts with Google, Bing, Baidu and built-in Local search (`站内搜索`). Open **Manage engines** from the search menu or **Settings** to add, edit, reorder or delete external engines (supporting `{q}` / `%s` placeholders; Local search is built-in and cannot be deleted). Only submitting a web search sends a query to the selected provider.
+- **Categories.** Click `+` beside the category bar to add a category, click the pencil next to the active heading to edit it, or reorder categories in **Settings**.
+- **Editing.** Click **Add site** (`添加网站`) to add a bookmark. The pencil on a card lets you edit, reorder, move or delete it (omitted schemes default to `https://` for WAN URLs and `http://` for LAN URLs). Choose a preset, text, emoji or local PNG, JPEG or WebP image up to 2 MiB. The browser converts uploads to 96 × 96 PNGs. The server never fetches icons or bookmark destinations.
+- **Preferences & backups.** Use the header toggle (`EN` / `中`) or **Settings** to switch between Simplified Chinese and English (detected automatically from the browser by default, or overridden on the server via `STARIDX_LANG`). Use the gear to manage search engines, categories, link behavior, and JSON backup export/import, and the sun or moon to toggle the theme. The browser remembers language, theme, network, selected search engine and tab preference. Private mode stores categories, bookmarks and configured search engines on the server.
+- The limits are 24 categories, 500 bookmarks, 20 custom search engines and 2 MiB of configuration data. Concurrent edits use a revision check. Reload before editing again if another client saved a newer revision.
 
 ## Native installation
 
@@ -99,6 +100,7 @@ cargo build --release --locked
 | `STARIDX_LISTEN` | `127.0.0.1:18181` | Bind IP and port. The image uses `0.0.0.0:18181` |
 | `STARIDX_DATA` | `./data` | Writable state directory. The image uses `/data` |
 | `STARIDX_ORIGIN` | Empty | Private mode accepts only loopback hosts on the listening port by default. Set an exact HTTPS origin for proxy access |
+| `STARIDX_LANG` | Empty | Optional default language (`zh` or `en`) for seeding initial private-mode bookmarks and setting the default UI language before a browser preference is saved |
 
 To check readiness, run `./target/release/staridx healthcheck` with the same environment or request `GET /healthz` and expect HTTP 200 with `ok`.
 
@@ -106,7 +108,7 @@ To check readiness, run `./target/release/staridx healthcheck` with the same env
 
 - The administrator is provisioned locally. There is no default password, web signup or online password reset. Argon2id uses a random salt, 64 MiB of memory, three passes and one lane. Password checks run one at a time. A global limit allows six attempts per 60 seconds and resets after successful authentication. Budget at least 128 MiB for the container.
 - Sessions have random 256-bit identifiers in `HttpOnly`, `SameSite=Strict` cookies. HTTPS mode adds `Secure` and the `__Host-` prefix. The server keeps up to eight in-memory sessions. They expire after 30 minutes without API traffic or 12 hours total. Signing out revokes the current session immediately.
-- The server authenticates reads and writes to private configuration. State changes also require a matching host and origin and a custom header. The UI uses a restrictive content security policy. Static assets and health checks remain public. **Keep private URLs out of `web/defaults.json`.**
+- The server authenticates reads and writes to private configuration. State changes also require a matching host and origin and a custom header. The UI uses a restrictive content security policy. Static assets and health checks remain public. **Keep private URLs out of `web/defaults.json` and `web/defaults.en.json`.**
 - The data directory contains `admin.phc` (password hash) and `sites.json` (bookmarks and icons). Bookmark data is plaintext. Limit filesystem access and encrypt backups. Stop the service before copying or restoring the whole data directory or volume, preserving ownership and permissions. Avoid `docker compose down -v`, which deletes the volume.
 - Run one instance per data directory. Updates are written to a temporary file and atomically renamed. If saved bookmarks exist but the hash is missing, startup fails until the password is reset locally.
 

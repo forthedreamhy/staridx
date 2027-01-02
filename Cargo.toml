@@ -9,6 +9,7 @@ publish = false
 argon2 = { version = "0.5.3", features = ["zeroize"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "json"] }
 base64 = "0.22"
+flate2 = "1"
 getrandom = "0.4"
 rpassword = "7.4"
 serde = { version = "1", features = ["derive"] }

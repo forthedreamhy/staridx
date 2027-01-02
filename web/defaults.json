@@ -1,5 +1,10 @@
 {
   "revision": 0,
+  "engines": [
+    {"name":"谷歌","url":"https://www.google.com/search?q=","icon":"google"},
+    {"name":"必应","url":"https://www.bing.com/search?q=","icon":"bing"},
+    {"name":"百度","url":"https://www.baidu.com/s?wd=","icon":"baidu"}
+  ],
   "groups": [
     {"name":"常用","icon":"star","sites":[
       {"name":"GitHub","description":"代码托管平台","url":"https://github.com/","lan":"","icon":"github"},
